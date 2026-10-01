@@ -1,0 +1,2 @@
+checked_at,latest_signal_asof,accounting_data_asof,accounting_data_sha256,prefix_integrity_status,n_position_rows,n_rebalances,blocked_held_names,default_displayed_convention,verdict,counts_towards_acceptance,LEGACY_PRESERVED,NEXT_SESSION_OPEN,ACCOUNTING_DATA_FRESH,COVERAGE_NOT_SILENT,SELECTION_UNCHANGED,COST_CHARGED_ONCE,HOLDINGS_UNCHANGED
+2026-10-02T01:46:27+08:00,2026-09-24,2026-09-24,23566938f57f665a18fe38209d868b630b0dec691d70266e8afce1ebb0e0876a,ANCHOR_MATCH,4520,208,5903,LEGACY_CLOSE_LAG1,PASS,True,PASS,PASS,PASS,PASS,PASS,PASS,PASS
