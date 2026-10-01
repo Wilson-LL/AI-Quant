@@ -2,8 +2,11 @@
 
 Implements the PRE-REGISTERED formulas in reports/continuous_research/
 v16_next_session_execution/price_band_methodology.md (written before any
-validation ran). Bands describe execution quality for an already-validated
-signal (NEXT_OPEN_TIMING_VALIDATED); they never re-select stocks and never
+validation ran). Bands describe execution quality for a signal that has
+already been selected, against the NEXT_OPEN execution benchmark (the earlier
+NEXT_OPEN_TIMING_VALIDATED equivalence claim is RETIRED -- see
+reports/model_audit/execution_alignment/EXECUTION_SEMANTICS_SPEC.md); they never
+re-select stocks and never
 produce short-entry levels. Reference prices are conditional research
 estimates, not guaranteed fills. No orders, no broker APIs.
 

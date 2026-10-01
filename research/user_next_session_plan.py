@@ -44,7 +44,17 @@ except Exception:
     SECTOR_MAP = {}
 
 OUT_DIR = os.path.join(ROOT, "reports", "user_actions")
-TIMING_VALIDATION = "NEXT_OPEN_TIMING_VALIDATED"   # f6d629b, Tasks 1-2
+# The execution convention this plan assumes. It used to be emitted as
+# NEXT_OPEN_TIMING_VALIDATED (f6d629b, Tasks 1-2), which asserted a validation
+# that is now RETIRED: those figures are retired V1 absolute metrics
+# (V1_REFERENCE_RETIREMENT.md) and the criterion was a +/-0.30 Sharpe tolerance,
+# not equivalence. H-EXECUTION-ALIGNMENT-V2 finds the convention materially
+# affects ABSOLUTE performance (+/-0.12 to 0.19 Sharpe, sign depending on the
+# window) while leaving the relative Transformer-vs-Momentum conclusion intact.
+# NEXT_OPEN is therefore the execution BENCHMARK, never a guaranteed fill, and
+# the label must not keep claiming a validation nobody holds.
+EXECUTION_BENCHMARK = "NEXT_OPEN_BENCHMARK"
+TIMING_VALIDATION = EXECUTION_BENCHMARK   # DEPRECATED_ALIAS of the above
 STRATEGY = "blend50_band10"
 BAND_COLS = [
     "reference", "ideal_zone_low", "ideal_zone_high", "acceptable_ceiling",
@@ -451,7 +461,8 @@ def build_plan(root, holdings_path, date=None, use_panel=True,
         "intended_execution_date_source": "WEEKDAY_CALENDAR_ESTIMATE",
         "intended_execution_date_confidence": "UNVERIFIED_FOR_HOLIDAYS",
         "intended_execution_session": "NEXT_TWSE_SESSION",
-        "timing_validation": TIMING_VALIDATION,
+        "execution_benchmark": EXECUTION_BENCHMARK,
+        "timing_validation": TIMING_VALIDATION,   # DEPRECATED_ALIAS
         "book_age_sessions": book_age, "book_stale": book_stale,
         "universe_source": universe_src,
         "user_position_known": user_position_known,
@@ -663,7 +674,7 @@ def write_report(plan, meta, out_dir=OUT_DIR):
     WAIT_NOTE = ("Waiting for a lower price increases price quality but "
                  "increases T+1_RANGE_DID_NOT_REACH_LEVEL probability — "
                  "the next session's range may not return to the level; "
-                 "entry later in the 20-session holding horizon remains "
+                 "entry later in the 20-session model horizon remains "
                  "possible. 'Above preferred execution range' is an "
                  "execution-quality threshold, not an alpha-validity "
                  "level.")
@@ -1036,7 +1047,8 @@ def nightly(root, holdings_path, out_dir=OUT_DIR,
     print(f"Signal date:        {meta['signal_date']}")
     print(f"Intended execution: {meta['intended_execution_date']} "
           "(weekday estimate; unverified for TWSE holidays)")
-    print(f"Timing:             {meta['timing_validation']}")
+    print(f"Execution benchmark: {meta['execution_benchmark']}"
+          " (a reference price; execution is never guaranteed)")
     print(f"Book:               "
           f"{'STALE' if meta['book_stale'] else 'FRESH'}")
     if not meta["user_position_known"]:

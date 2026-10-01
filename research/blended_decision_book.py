@@ -100,7 +100,12 @@ def build(asof=None):
     db["sector"] = db["symbol"].map(lambda s: SECTOR_MAP.get(s, "other"))
     db["confidence"] = db["symbol"].map(mm.set_index("stock")["confidence"])
     db["intended_execution_date"] = f"next trading day after {asof}"
-    db["holding_horizon_days"] = 20
+    # MODEL horizon, not an order instruction: production does NOT liquidate
+    # after 20 sessions -- exits come from rank + band10 hysteresis at the normal
+    # rebalance cadence. `holding_horizon_days` is a DEPRECATED_ALIAS retained
+    # only for backward compatibility with existing downstream consumers.
+    db["model_horizon_sessions"] = 20
+    db["holding_horizon_days"] = 20          # DEPRECATED_ALIAS of the above
     db["caveats"] = CAVEAT
     # previous-book name removed only because its input is invalid: keep the
     # existing SELL vocabulary, tag it (machine-readable) in caveats
@@ -110,7 +115,8 @@ def build(asof=None):
     db = db.sort_values(["action", "rank"]).reset_index(drop=True)
     db = db[["symbol", "model_score", "rank", "action", "target_weight",
              "previous_weight", "weight_change", "sector", "confidence",
-             "intended_execution_date", "holding_horizon_days", "caveats"]]
+             "intended_execution_date", "model_horizon_sessions",
+             "holding_horizon_days", "caveats"]]
     for c in ("target_weight", "previous_weight", "weight_change"):
         db[c] = db[c].round(5)
 

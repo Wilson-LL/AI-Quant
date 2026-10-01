@@ -511,7 +511,8 @@ def write_report(live, meta, out_dir=OUT_DIR):
           f"Night plan: signal {meta['signal_date']} · intended session "
           f"{meta['intended']} · refresh {meta['refresh_time']} · mode "
           f"**{meta['mode']}**",
-          f"Timing: NEXT_OPEN_TIMING_VALIDATED · market data: "
+          f"Execution benchmark: NEXT_OPEN_BENCHMARK (a reference price; "
+          f"execution is never guaranteed) · market data: "
           f"**{meta['market_data']}**", "",
           "Live prices are market-state / quote references only. No "
           "orders are placed. Suggested limits are references only — "

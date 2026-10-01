@@ -164,7 +164,8 @@ def make_decision_book(pred, prev, top_frac, band, horizon, exec_date, ref_n=Non
             "target_weight": round(tw, 5), "previous_weight": round(pw, 5),
             "weight_change": round(tw - pw, 5),
             "sector": r["sector"], "confidence": conf(r["score_std"]),
-            "execution_date": exec_date, "holding_horizon_days": horizon,
+            "execution_date": exec_date, "model_horizon_sessions": horizon,
+            "holding_horizon_days": horizon,   # DEPRECATED_ALIAS of the above
             "caveats": "survivorship-biased research universe; EOD close-to-close model; "
                        "execute next session; not investment advice",
         })
@@ -177,7 +178,8 @@ def make_decision_book(pred, prev, top_frac, band, horizon, exec_date, ref_n=Non
                 "symbol": sid, "prediction_score": np.nan, "rank": pd.NA, "action": "SELL",
                 "target_weight": 0.0, "previous_weight": round(pw, 5), "weight_change": round(-pw, 5),
                 "sector": SECTOR_MAP.get(sid, "other"), "confidence": "",
-                "execution_date": exec_date, "holding_horizon_days": horizon,
+                "execution_date": exec_date, "model_horizon_sessions": horizon,
+                "holding_horizon_days": horizon,   # DEPRECATED_ALIAS of the above
                 "caveats": E_INTEGRITY_EXIT_CAVEAT + "; survivorship-biased research universe; "
                            "EOD close-to-close model; execute next session; not investment advice",
             })
@@ -327,7 +329,11 @@ def main(top_frac=0.2, band=0.05):
              f"val rank IC {manifest.get('mean_val_ic')}",
              f"Universe scored: {len(pred)} stocks · inference {infer_s:.1f}s on "
              f"{metrics['device']}", "",
-             f"**Execution: {exec_date}, holding horizon {horizon} trading days.**", "",
+             f"**Execution: {exec_date}. Model horizon: {horizon} sessions.** The "
+             f"horizon is the target the model was trained on, NOT an order "
+             f"instruction: positions are not liquidated after {horizon} sessions "
+             f"-- exits come from rank plus the no-trade band at the normal "
+             f"rebalance cadence.", "",
              "## Target book (long, inverse-vol, 10% name cap, 20% sector cap)", "",
              "| symbol | sector | score | rank | action | weight | Δweight | conf |",
              "|---|---|---|---|---|---|---|---|"]

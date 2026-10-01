@@ -7,9 +7,19 @@ next-session prices) → LIVE MARKET LAYER (actual bid/ask/trade/open vs
 the night plan) → **MANUAL HUMAN DECISION**. No automatic trading, no
 broker APIs, no guaranteed fills, no short-entry model.
 
-Validated foundation: NEXT_OPEN_TIMING_VALIDATED (f6d629b) — running
-daily_ops at ~22:00 on day T and executing manually after the next
-session opens is the historically supported convention.
+Execution convention: running daily_ops at ~22:00 on day T and executing
+manually after the next session opens is the intended workflow, and
+**NEXT_OPEN** is the current execution **benchmark** — a benchmark price, not a
+guaranteed fill.
+
+**RETIRED:** `NEXT_OPEN_TIMING_VALIDATED` (f6d629b) is **historical, not current
+validation**. Its figures are retired V1 absolute metrics
+(`V1_REFERENCE_RETIREMENT.md`) and its criterion was a ±0.30 Sharpe tolerance,
+not equivalence. Current evidence: H-EXECUTION-ALIGNMENT-V2 finds the convention
+materially affects **absolute** performance (±0.12–0.19 Sharpe, sign depending on
+the window) while leaving the relative Transformer-vs-Momentum conclusion
+unchanged. See
+`reports/model_audit/execution_alignment/EXECUTION_SEMANTICS_SPEC.md`.
 
 ## NIGHT (trading day T, ~22:00)
 

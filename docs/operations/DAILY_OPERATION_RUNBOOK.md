@@ -177,13 +177,36 @@ but if a refresh was interrupted mid-write, re-run step 1 (it is resumable).
 Open `<asof>_blend50_band10_decision_book.md`:
 - Header: `actions: REDUCE:n, WATCH:n, HOLD:n, BUY:n, SELL:n` + sector line.
 - Table columns: symbol, model_score, rank, action, target_weight,
-  previous_weight, weight_change, sector, confidence, holding_horizon_days.
+  previous_weight, weight_change, sector, confidence, model_horizon_sessions,
+  holding_horizon_days.
 - BUY = new entry; SELL = exits book (rank fell below band); HOLD/REDUCE =
   incumbent weight maintenance; WATCH = inside the widened band, not held.
-- Sanity: ~22 names, 20d horizon, execution is the NEXT session — never
-  same-day. (Backtests use next close; executing at the next open is
-  validated equivalent — NEXT_OPEN_TIMING_VALIDATED, v16 timing audit.)
-  Caveat line applies (survivorship-biased universe).
+- Sanity: ~22 names, model horizon 20 sessions, execution is the NEXT session
+  — never same-day. Caveat line applies (survivorship-biased universe).
+- **Execution accounting.** Historical model research uses **CLOSE_LAG1**
+  accounting (entry at close(t+1)). For operational paper/live benchmarking the
+  current benchmark is **NEXT_OPEN**, because the signal is generated after
+  close(t) and the earliest intended execution is the following trading session.
+  Execution-alignment analysis (H-EXECUTION-ALIGNMENT-V2, 2026-10-01) finds the
+  convention **materially affects absolute performance** — ±0.12 to ±0.19 Sharpe,
+  with the sign depending on the window — but **does not change the current
+  relative Transformer-vs-Momentum conclusion**.
+  **NEXT_OPEN is a benchmark price, not a guaranteed live fill.**
+- **RETIRED — historical, not current validation.** The earlier claim that
+  next-open execution is "validated equivalent"
+  (`NEXT_OPEN_TIMING_VALIDATED`, v16 timing audit, 2026-08-18) is superseded.
+  Its underlying figures (CH 2.147 / BR 1.443 L/S, LO 1.989 / 1.455) are all
+  marked `ABSOLUTE_METRIC_INVALID` in
+  `reports/model_audit/v2_rebaseline/V1_REFERENCE_RETIREMENT.md`, and its
+  criterion was a ±0.30 Sharpe tolerance rather than equivalence. See
+  `reports/model_audit/execution_alignment/EXECUTION_SEMANTICS_SPEC.md`.
+- **`model_horizon_sessions: 20` is the MODEL horizon, not an order
+  instruction.** Production does **not** liquidate after 20 sessions; exits are
+  driven by rank and band10 hysteresis at the normal rebalance cadence.
+  `holding_horizon_days` carries the same value and is retained as a
+  **DEPRECATED_ALIAS** for backward compatibility with existing consumers of the
+  decision book and target book; it is not removed, because downstream readers
+  (and every already-written historical CSV) still contain it.
 
 ## How to review matured returns (1d / 5d / 10d / 20d)
 
