@@ -1,0 +1,14 @@
+# ACCOUNTING_CONTINUITY_DATA_V1 generated data.
+#
+# The MANIFEST is tracked, so git history answers "which accounting vintage was
+# production running?" without carrying the payload. The price payload itself
+# (~110 files) is generated, reproducible from the raw cache plus the registry
+# by `python research/accounting_continuity.py build`, and deliberately not
+# committed. `previous/` is the rollback copy and `.staging/` is transient.
+#
+# A nested .gitignore is used on purpose: the repo-root .gitignore differs
+# between the research and production worktrees, so putting the rule here keeps
+# the two consistent without touching a shared file.
+.staging/
+previous/
+current/data/
