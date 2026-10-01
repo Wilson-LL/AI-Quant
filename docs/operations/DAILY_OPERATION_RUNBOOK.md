@@ -108,6 +108,75 @@ The main outputs to read afterwards:
 `.\morning_execution_plan.bat` refreshes live guidance (see
 `docs\operations\V16_OPERATION_RUNBOOK.md`).
 
+## Shadow dual accounting (manual, after the nightly cycle)
+
+Two commands, run by hand after `daily_ops.bat` finishes. **Not scheduled**,
+and nothing in `daily_ops.bat` calls them.
+
+```text
+python research\accounting_continuity.py build     # rebuild the accounting data
+python research\accounting_acceptance_check.py     # regenerate + verify + log
+```
+
+Order matters. `refresh_data.py` appends a session to the raw cache every
+night, so the accounting dataset is one session behind until it is rebuilt; the
+paper accounting then refuses to produce a number
+(`ACCOUNTING_DATA_STALE`) rather than answer from stale data. The acceptance
+check regenerates the paper-accounting artifacts itself, so there is no
+separate `paper_accounting.py` step.
+
+What they produce, all in `reports\paper_trading\`:
+
+| artifact | contents |
+|---|---|
+| `PAPER_REPORT_SHADOW_DUAL.md` | the one to read: `LEGACY_CLOSE_LAG1` and `NEXT_OPEN_BENCHMARK` side by side per rebalance, with turnover, estimated cost and net-under-research-cost |
+| `PAPER_LEDGER_V1_SHADOW_DUAL.csv` | the same, all horizons, machine-readable |
+| `PAPER_LEDGER_V1_POSITIONS.csv` | per-name detail, both price families, per-horizon coverage |
+| `PAPER_LEDGER_V1_PORTFOLIO.csv` | per-rebalance aggregates and the cost |
+| `PAPER_LEDGER_V1_PROVENANCE.json` | which accounting vintage produced them |
+
+**`LEGACY_CLOSE_LAG1` is still the default displayed convention.** The shadow
+report adds a second view; it does not replace the first. `PAPER_LEDGER.csv`
+and `PAPER_REPORT.md` are never written by these commands.
+
+### What the acceptance check reports
+
+Seven checks, and three outcomes per check. `PASS` / `FAIL` / **`PEND`**, where
+`PEND` means the check could not verify anything yet — normally because the
+newest book's next session has not traded, so there is no benchmark open to
+compare. A `PEND` day does **not** count towards the five-session acceptance
+trial (`counts_towards_acceptance` is false in the log). Exit code is nonzero
+only on a real `FAIL`.
+
+Every run appends one row to
+`reports\operations\ACCOUNTING_ACCEPTANCE_LOG.csv`. The log is append-only.
+
+### When a continuity return is withheld
+
+`CA_COVERAGE_INCOMPLETE` / `NO_EVENT_IN_INTERVAL_BUT_REGISTRY_INCOMPLETE` mean
+the corporate-action history cannot support an adjusted return over that
+interval, so none is produced and a warning is attached. Raw prices are still
+shown. Two known cases:
+
+- **5903** is TPEx and has no authoritative corporate-action history in this
+  programme. It is permanently `TPEX_AUTHORITATIVE_HISTORY_INCOMPLETE`; when it
+  is in the book, that rebalance's continuity aggregate is withheld (4 of 208
+  historical rebalances).
+- **0050** has an unregistered 4:1 ETF unit split on 2025-06-18. Any interval
+  spanning it is withheld. 0050 is not in the model universe but is a real
+  holding, so this matters for holdings reporting.
+
+The aggregate is **withheld, not averaged over the remaining names** — averaging
+would silently change the universe the average is taken over.
+
+### If the build refuses
+
+`HISTORICAL_PREFIX_DIVERGED` means the raw cache's history at or before the
+recorded anchor date changed — a gap repair or a backfill, not an append. That
+is a restatement of history and needs an explicit re-anchoring decision, so the
+accounting build stops rather than quietly rebuilding on altered history. Do
+not work around it; report it.
+
 ## User holdings overlay (step 8)
 
 Compares actual holdings against the model book — review tool only; it never
