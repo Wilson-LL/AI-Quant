@@ -15,11 +15,30 @@ else. No tuning, no thresholds derived from returns, no model inspection.
                              cost anywhere on a position row
   6 LEGACY_PRESERVED         running the accounting does not touch
                              PAPER_LEDGER.csv or PAPER_REPORT.md
-  7 HOLDINGS_UNCHANGED       my_holdings.csv still matches PRODUCTION_BASELINE_V2
+  7 HOLDINGS_UNCHANGED       my_holdings.csv is byte-identical BEFORE and
+                             AFTER the accounting run
 
-Check 6 is why this script REGENERATES the accounting artifacts itself: hashing
-the legacy files, running the accounting, and hashing them again is the only way
-to show the accounting run left them alone. Everything else it does is read-only.
+Checks 6 and 7 are why this script REGENERATES the accounting artifacts itself:
+hashing the files, running the accounting, and hashing them again is the only
+way to show the run left them alone. Everything else it does is read-only.
+
+ON CHECK 7, AND WHY IT IS NOT A COMPARISON AGAINST A FROZEN BASELINE. An earlier
+version required `my_holdings.csv` to equal the `canonical_holdings_sha256`
+recorded in `PRODUCTION_BASELINE_V2.json`. That is the wrong invariant for
+normal operation: the user trades manually, so real holdings are *supposed* to
+change, and that rule would turn every genuine trade into an acceptance
+failure — or, worse, invite rewriting a frozen historical baseline on every
+trade until it recorded nothing.
+
+The property actually worth protecting is narrower and permanent:
+
+    ACCOUNTING AND REPORTING MUST NEVER MUTATE USER HOLDINGS.
+
+So the check captures the holdings hash before the run, runs the accounting, and
+requires the hash afterwards to be byte-identical. Whether holdings match the
+historical baseline is recorded as INFORMATION (`holdings_matches_historical_baseline`),
+never as a pass/fail condition. `PRODUCTION_BASELINE_V2.json` stays a frozen
+historical record and is never rewritten by this tool.
 
 Each run appends one row to `reports/operations/ACCOUNTING_ACCEPTANCE_LOG.csv`.
 The log is append-only: a later run never edits or removes an earlier row, so
@@ -28,7 +47,7 @@ the five-session record cannot be quietly reshaped.
 Usage:
   python research/accounting_acceptance_check.py            # check + log
   python research/accounting_acceptance_check.py --no-log   # check only
-Exit code 0 = all seven pass, 1 = at least one failed.
+Exit code 0 = nothing failed, 1 = at least one check failed.
 """
 import argparse
 import datetime as _dt
@@ -101,9 +120,12 @@ class Check:
 def run(root=ROOT):
     c = Check()
 
-    # ---- hash the legacy artifacts BEFORE the accounting runs (check 6) ----
+    # ---- hash the protected artifacts BEFORE the accounting runs ----------
+    # checks 6 and 7: the only way to prove the run did not touch them
     pt = os.path.join(root, "reports", "paper_trading")
     before = {n: _sha(os.path.join(pt, n)) for n in LEGACY_FILES}
+    holdings_path = os.path.join(root, "my_holdings.csv")
+    holdings_before = _sha(holdings_path)
 
     manifest, frames = AC.load(root)
     pp, fp, sp, rp, mp, P, F, S = PA.write(root=root)
@@ -117,7 +139,8 @@ def run(root=ROOT):
 
     if not len(P):
         c.add("LEDGER_NON_EMPTY", False, "no position rows")
-        return c, manifest, P, F, S
+        return (c, manifest, P, F, S,
+                _holdings_facts(root, holdings_before))
     latest = max(P["signal_asof"])
 
     # ---- 1 next-session open ------------------------------------------
@@ -238,25 +261,43 @@ def run(root=ROOT):
              int((F["cost_basis"] == "GROSS_ONLY").sum()), len(P))
           if not bad_cost else "; ".join(bad_cost))
 
-    # ---- 7 holdings unchanged -----------------------------------------
-    bp = os.path.join(root, "reports", "operations", "PRODUCTION_BASELINE_V2.json")
-    hp = os.path.join(root, "my_holdings.csv")
-    if os.path.isfile(bp) and os.path.isfile(hp):
-        with open(bp, encoding="utf-8") as f:
-            want_h = json.load(f)["runtime_state_hashes"]["canonical_holdings_sha256"]
-        got_h = _sha(hp)
-        c.add("HOLDINGS_UNCHANGED", got_h == want_h,
-              "my_holdings.csv %s matches PRODUCTION_BASELINE_V2" % got_h[:12]
-              if got_h == want_h else "HOLDINGS CHANGED: %s != %s"
-              % (got_h[:12], want_h[:12]))
-    else:
+    # ---- 7 the accounting run did not mutate holdings -------------------
+    holdings_after = _sha(holdings_path)
+    if holdings_before == "ABSENT":
         c.add("HOLDINGS_UNCHANGED", False,
-              "no baseline or holdings file to compare in this worktree")
+              "no my_holdings.csv in this worktree, so the invariant could not "
+              "be evaluated", pending=True)
+    else:
+        same = holdings_after == holdings_before
+        c.add("HOLDINGS_UNCHANGED", same,
+              "my_holdings.csv byte-identical before and after the accounting "
+              "run (%s)" % holdings_before[:12] if same else
+              "THE ACCOUNTING RUN MUTATED HOLDINGS: %s -> %s"
+              % (holdings_before[:12], holdings_after[:12]))
 
-    return c, manifest, P, F, S
+    return c, manifest, P, F, S, _holdings_facts(root, holdings_before)
 
 
-def append_log(c, manifest, P, F):
+def _holdings_facts(root, holdings_sha):
+    """What holdings were in force, and whether they match the frozen
+    historical baseline. The baseline comparison is INFORMATION: holdings are
+    expected to drift from it as the user trades, and this tool never rewrites
+    it."""
+    bp = os.path.join(root, "reports", "operations", "PRODUCTION_BASELINE_V2.json")
+    matches = "NO_BASELINE"
+    if os.path.isfile(bp):
+        try:
+            with open(bp, encoding="utf-8") as f:
+                want = json.load(f)["runtime_state_hashes"]["canonical_holdings_sha256"]
+            matches = "YES" if want == holdings_sha else "NO_EXPECTED_AFTER_TRADES"
+        except Exception:                       # noqa: BLE001
+            matches = "BASELINE_UNREADABLE"
+    return {"holdings_sha256": holdings_sha,
+            "holdings_matches_historical_baseline": matches}
+
+
+def append_log(c, manifest, P, F, extra=None):
+    extra = extra or {}
     os.makedirs(os.path.dirname(LOG), exist_ok=True)
     row = {
         "checked_at": _dt.datetime.now().astimezone().isoformat(timespec="seconds"),
@@ -269,6 +310,11 @@ def append_log(c, manifest, P, F):
         "blocked_held_names": ",".join(sorted(
             {s for s in ",".join(F["coverage_blocked_symbols"]).split(",") if s})),
         "default_displayed_convention": PA.DEFAULT_DISPLAYED_CONVENTION,
+        "holdings_sha256": extra.get("holdings_sha256", ""),
+        # INFORMATION ONLY -- never a pass/fail condition. Holdings are expected
+        # to drift from the frozen historical baseline as the user trades.
+        "holdings_matches_historical_baseline":
+            extra.get("holdings_matches_historical_baseline", ""),
         "verdict": c.verdict,
         "counts_towards_acceptance": c.passed,
     }
@@ -289,7 +335,7 @@ if __name__ == "__main__":
     ap.add_argument("--no-log", action="store_true")
     args = ap.parse_args()
 
-    c, manifest, P, F, S = run()
+    c, manifest, P, F, S, hf = run()
     print("=== SHADOW DUAL ACCOUNTING — DAILY ACCEPTANCE CHECK ===")
     for r in c.results:
         tag = "PASS" if r["ok"] else ("PEND" if r["pending"] else "FAIL")
@@ -297,9 +343,13 @@ if __name__ == "__main__":
     print()
     print("  default displayed convention: %s (unchanged)"
           % PA.DEFAULT_DISPLAYED_CONVENTION)
+    print("  holdings in force: %s  (matches frozen historical baseline: %s "
+          "-- information only, not a pass condition)"
+          % (hf["holdings_sha256"][:12],
+             hf["holdings_matches_historical_baseline"]))
     if not args.no_log:
-        print("  appended to %s" % os.path.relpath(append_log(c, manifest, P, F),
-                                                   ROOT))
+        print("  appended to %s"
+              % os.path.relpath(append_log(c, manifest, P, F, hf), ROOT))
     print()
     print("VERDICT: %s" % c.verdict)
     if c.pending:

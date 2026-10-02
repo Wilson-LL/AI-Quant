@@ -447,14 +447,23 @@ class TestProductionUntouched(unittest.TestCase):
             PA.legacy_turnover()
             self.assertEqual(before, _sha(p), "%s was modified" % name)
 
-    def test_8_production_holdings_unchanged(self):
-        root = self._prod()
-        with open(os.path.join(root, "reports", "operations",
-                               "PRODUCTION_BASELINE_V2.json"),
-                  encoding="utf-8") as f:
-            b = json.load(f)
-        self.assertEqual(_sha(os.path.join(root, "my_holdings.csv")),
-                         b["runtime_state_hashes"]["canonical_holdings_sha256"])
+    def test_8_no_accounting_module_writes_holdings(self):
+        """Requirement 4. The accounting modules must not reference
+        my_holdings.csv at all; the acceptance check may only READ it."""
+        for mod in ("paper_accounting.py", "accounting_continuity.py"):
+            src = open(os.path.join(REPO, "research", mod),
+                       encoding="utf-8").read()
+            self.assertNotIn("my_holdings", src,
+                             "%s references the holdings file" % mod)
+        chk = open(os.path.join(REPO, "research",
+                                "accounting_acceptance_check.py"),
+                   encoding="utf-8").read()
+        for line in chk.splitlines():
+            if "my_holdings" in line and not line.strip().startswith("#"):
+                for banned in ("to_csv", "open(", "write", "unlink", "remove"):
+                    if banned == "open(" and "_sha(" in line:
+                        continue
+                    self.assertNotIn(banned, line, line.strip())
 
     def test_8b_books_and_scores_are_only_read(self):
         """Accounting must not write into the book or prediction directories."""
@@ -490,6 +499,121 @@ class TestHorizonFields(unittest.TestCase):
         import blended_decision_book as BDB
         self.assertIn('"model_horizon_sessions",', inspect.getsource(BDB.build),
                       "model_horizon_sessions is assigned but not exported")
+
+
+class TestHoldingsAcceptanceSemantics(unittest.TestCase):
+    """The corrected invariant: ACCOUNTING MUST NOT MUTATE USER HOLDINGS.
+
+    The old rule required my_holdings.csv to equal a frozen 2026-09-24 baseline
+    hash forever. That is wrong for normal operation -- the user trades by
+    hand, so holdings are SUPPOSED to change, and that rule would turn every
+    genuine trade into an acceptance failure, or push someone into rewriting a
+    historical baseline until it recorded nothing.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        import accounting_acceptance_check as AAC
+        cls.AAC = AAC
+        flat = [100.0] * 60
+        cls.r = PaperRoot({"1101": flat, "2330": flat},
+                          events=[], anchor_sessions=60)
+        AC.build(cls.r.path)
+        cls.asof = SESSIONS[25].strftime("%Y-%m-%d")
+        cls.r.add_book(cls.asof, "blend50", {"1101": 0.5, "2330": 0.5})
+        cls.r.add_legacy_ledger([(cls.asof, "blend50", 0.25, 0.0123)])
+        cls.r.use()
+        # a holdings file, and a frozen baseline recording a DIFFERENT hash --
+        # i.e. the user has traded since the baseline was taken
+        _write(os.path.join(cls.r.path, "my_holdings.csv"),
+               "symbol,shares,avg_cost,current_price,current_value,account,notes\n"
+               "1101,1000,30.0,,,CTBC,\n")
+        _write(os.path.join(cls.r.path, "reports", "operations",
+                            "PRODUCTION_BASELINE_V2.json"),
+               json.dumps({"runtime_state_hashes":
+                           {"canonical_holdings_sha256": "0" * 64}}))
+
+    @classmethod
+    def tearDownClass(cls):
+        _restore_module_paths()
+        cls.r.cleanup()
+
+    def _run(self):
+        return self.AAC.run(self.r.path)
+
+    def _check(self, c, name):
+        return next(r for r in c.results if r["check"] == name)
+
+    def test_1_holdings_may_differ_from_the_historical_baseline(self):
+        """Requirement 1. Drift from the frozen baseline is expected, recorded
+        as information, and must not fail the run."""
+        c, _, _, _, _, hf = self._run()
+        h = self._check(c, "HOLDINGS_UNCHANGED")
+        self.assertTrue(h["ok"], h["detail"])
+        self.assertEqual(hf["holdings_matches_historical_baseline"],
+                         "NO_EXPECTED_AFTER_TRADES")
+        self.assertNotEqual(hf["holdings_sha256"], "0" * 64)
+        self.assertEqual(c.verdict, "PASS")
+
+    def test_2_acceptance_passes_when_the_user_changed_holdings_first(self):
+        """Requirement 2. A user trade before the run is not a failure."""
+        hp = os.path.join(self.r.path, "my_holdings.csv")
+        before = _sha(hp)
+        _write(hp,
+               "symbol,shares,avg_cost,current_price,current_value,account,notes\n"
+               "1101,500,30.0,,,CTBC,\n2330,10,900.0,,,CTBC,\n")
+        self.assertNotEqual(_sha(hp), before, "the fixture did not change")
+        try:
+            c, _, _, _, _, hf = self._run()
+            self.assertTrue(self._check(c, "HOLDINGS_UNCHANGED")["ok"])
+            self.assertEqual(c.verdict, "PASS")
+            self.assertEqual(hf["holdings_sha256"], _sha(hp))
+        finally:
+            _write(hp,
+                   "symbol,shares,avg_cost,current_price,current_value,account,notes\n"
+                   "1101,1000,30.0,,,CTBC,\n")
+
+    def test_3_acceptance_fails_if_the_run_itself_changes_holdings(self):
+        """Requirement 3. The invariant must actually bite. Make the accounting
+        workflow mutate holdings mid-run and require a FAIL."""
+        hp = os.path.join(self.r.path, "my_holdings.csv")
+        real_write = PA.write
+
+        def sabotage(*a, **kw):
+            out = real_write(*a, **kw)
+            with open(hp, "a", encoding="utf-8") as f:
+                f.write("9999,1,1.0,,,CTBC,\n")     # accounting touches holdings
+            return out
+
+        PA.write = sabotage
+        try:
+            c, _, _, _, _, _ = self._run()
+            h = self._check(c, "HOLDINGS_UNCHANGED")
+            self.assertFalse(h["ok"], "a mutating run was accepted")
+            self.assertFalse(h["pending"])
+            self.assertIn("MUTATED HOLDINGS", h["detail"])
+            self.assertEqual(c.verdict, "FAIL")
+            self.assertFalse(c.passed)
+        finally:
+            PA.write = real_write
+            _write(hp,
+                   "symbol,shares,avg_cost,current_price,current_value,account,notes\n"
+                   "1101,1000,30.0,,,CTBC,\n")
+
+    def test_4_the_baseline_file_is_never_rewritten(self):
+        """PRODUCTION_BASELINE_V2 stays a frozen historical record."""
+        bp = os.path.join(self.r.path, "reports", "operations",
+                          "PRODUCTION_BASELINE_V2.json")
+        before = _sha(bp)
+        self._run()
+        self.assertEqual(before, _sha(bp), "the baseline was rewritten")
+        src = open(os.path.join(REPO, "research",
+                                "accounting_acceptance_check.py"),
+                   encoding="utf-8").read()
+        for line in src.splitlines():
+            if "PRODUCTION_BASELINE_V2" in line and not line.strip().startswith("#"):
+                for banned in ("to_csv", "json.dump", '"w"'):
+                    self.assertNotIn(banned, line, line.strip())
 
 
 if __name__ == "__main__":
