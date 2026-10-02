@@ -30,7 +30,21 @@ import accounting_continuity as AC              # noqa: E402
 import paper_accounting as PA                   # noqa: E402
 from test_accounting_continuity import Root, SESSIONS, _write   # noqa: E402
 
-PROD = r"C:\Users\wilso\source\code\AI-Quant-prod"
+
+def _production_root():
+    """The canonical production root, resolved from this file's location.
+
+    The workspace was consolidated on 2026-10-02: the separate `-prod`
+    worktree is gone and the repository root IS the production root. This used
+    to be a hardcoded absolute path, which meant that removing that worktree
+    silently turned the immutability guards below into no-ops -- they skipped,
+    and the suite still reported OK. Resolving structurally keeps them active
+    wherever the repository lives.
+    """
+    return REPO
+
+
+PROD = _production_root()
 
 
 def _sha(p):
@@ -189,11 +203,11 @@ class TestSafetyRules(unittest.TestCase):
 
     def test_3b_the_real_0050_split_is_blocked_in_the_published_dataset(self):
         """The same rule, on the artifact production actually publishes."""
-        root = next((r for r in (PROD, REPO)
+        root = next((r for r in (PROD,)
                      if os.path.isdir(os.path.join(r, AC.OUT_DIRNAME, "current"))),
                     None)
         if root is None:
-            self.skipTest("no published accounting dataset in either worktree")
+            self.skipTest("no published accounting dataset in the production root")
         side, cov = AC.load_sidecar(root), AC.load_coverage(root)
         _, frames = AC.load(root)
         if "0050" not in frames:
@@ -304,7 +318,7 @@ class TestSafetyRules(unittest.TestCase):
         same calendar, date for date, or entry and mark dates move silently."""
         import data as D
         from transformer_hybrid import _cache_frames
-        for root in (REPO, PROD):
+        for root in (REPO,):
             if not os.path.isdir(os.path.join(root, "research", "data_cache")):
                 continue
             saved = D.CACHE_DIR
@@ -426,8 +440,12 @@ class TestProductionUntouched(unittest.TestCase):
     """The immutability cases, against the real artifacts."""
 
     def _prod(self):
-        if not os.path.isdir(PROD):
-            self.skipTest("production worktree not present")
+        """The real production root. This must never skip: a consolidated
+        workspace always has exactly one, so an absent production tree is a
+        failure to report, not a reason to pass quietly."""
+        self.assertTrue(
+            os.path.isdir(os.path.join(PROD, "reports", "paper_trading")),
+            "%s is not a production checkout" % PROD)
         return PROD
 
     def test_7_legacy_ledger_and_report_are_never_written(self):
@@ -438,6 +456,7 @@ class TestProductionUntouched(unittest.TestCase):
                 for banned in ("to_csv", '"w"', '"a"'):
                     self.assertNotIn(banned, line, line.strip())
         root = self._prod()
+        checked = 0
         for name in ("PAPER_LEDGER.csv", "PAPER_REPORT.md"):
             p = os.path.join(root, "reports", "paper_trading", name)
             if not os.path.exists(p):
@@ -446,6 +465,10 @@ class TestProductionUntouched(unittest.TestCase):
             PA.legacy_provenance()
             PA.legacy_turnover()
             self.assertEqual(before, _sha(p), "%s was modified" % name)
+            checked += 1
+        self.assertGreater(checked, 0,
+                           "no legacy artifact was actually hashed, so this "
+                           "immutability check proved nothing")
 
     def test_8_no_accounting_module_writes_holdings(self):
         """Requirement 4. The accounting modules must not reference

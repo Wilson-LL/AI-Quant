@@ -1,42 +1,46 @@
 # Daily Operation Runbook
 
-## Canonical production directory (from 2026-09-22)
+## Canonical production directory (consolidated 2026-10-02)
 
-Production runs from a **dedicated worktree on `main`**:
-`C:\Users\wilso\source\code\AI-Quant-prod`. `daily_ops.bat` and
-`morning_execution_plan.bat` are run **from there only**. The original clone
-`C:\Users\wilso\source\code\AI-Quant` is a research-only worktree (branch
-`research/v17-production-audit-and-holdings`). Never switch its branch to
-deploy, and never run production from it.
+There is exactly **one** operational root, on branch `main`:
 
-Update production with a fast-forward of `main`:
-`git -C ..\AI-Quant-prod merge --ff-only <reviewed release branch>`, then
+```
+C:\Users\wilso\source\code\AI-Quant
+```
+
+`daily_ops.bat` and `morning_execution_plan.bat` run **from there only**. The
+separate `-prod`, `-research`, `-release` and `-eodfix` worktrees were removed
+on 2026-10-02; every branch survives as a branch. Research normally lives only
+as branches — see `.worktrees\README.md` before creating a worktree, and never
+share a `.venv` between worktrees by symlink or junction.
+
+Update `main` with a fast-forward of a reviewed release branch, then
 `git push origin main`. Research branches are never merged wholesale.
 
-The production worktree needs local, git-ignored runtime state. None of it
-is copied from research outputs:
+This root holds local, git-ignored runtime state. None of it is copied from
+research outputs:
 
 | item | requirement |
 |---|---|
 | `research\data_cache\` | EOD cache. Seeded from the immutable DATA_BASELINE_V2 copy (`AI-Quant-backups\eod_cache_data_baseline_v2_20260921`, aggregate SHA-256 `c37dc970…`); afterwards maintained only by `daily_ops.bat` (append-only). |
-| `.venv\` | **Shared environment:** a directory junction `AI-Quant-prod\.venv` → `AI-Quant\.venv` (created 2026-09-22). Verified with Python 3.12.3, torch 2.13.0.dev20260522+cu132, CUDA 13.2, RTX 4060 Ti. Production therefore depends on the research clone's venv. **Never install, upgrade or remove packages in it for research** without re-validating production; if research needs different packages, give research its own venv. |
-| `my_holdings.csv` | **AUTHORITATIVE PRODUCTION HOLDINGS** = `C:\Users\wilso\source\code\AI-Quant-prod\my_holdings.csv` (initialised 2026-09-22 from the research clone's file, SHA-256 verified). It feeds the integrity gate's held-symbol hard block and steps 8–9. Edit holdings **only here**. |
+| `.venv\` | **A real directory, never a link** (rebuilt 2026-10-02). Python 3.12.3, torch 2.13.0.dev20260522+cu132, CUDA 13.2, RTX 4060 Ti. The former `AI-Quant-prod\.venv` junction into this directory is gone: on 2026-10-02 `git worktree remove --force` followed it and emptied this venv. **Never share a `.venv` between worktrees by symlink or junction**, and delete any such link before `git worktree remove`. **Never install, upgrade or remove packages for research** without re-validating production; give research its own venv instead. Exact pins: `requirements-lock.txt` (`requirements.txt` is NOT a lock — it omits torch and CUDA). Rebuild procedure and the archived torch wheel: `docs\operations\ENVIRONMENT_RECOVERY_20261002.md`. |
+| `my_holdings.csv` | **AUTHORITATIVE HOLDINGS** = `C:\Users\wilso\source\code\AI-Quant\my_holdings.csv`. **Mutable user runtime state:** the operator edits it by hand after real trades, so it is *supposed* to drift. Canonical state is the approved **9-position** file (SHA-256 `8eb3bc30f9b4aad0ce247851479b627dbd259c8ad625588621dbcb851a4ec876`); the superseded 11-position file is archived under `reports\operations\holdings_provenance\` and was never merged. It feeds the integrity gate's held-symbol hard block and steps 8–9. Edit holdings **only here**. |
 | `reports\paper_trading\` books, decision books, ledger | the standing production lineage (previous book = band10 incumbents and the gate's held set) |
 | `reports\transformer_gpu\<date>_*` | the previous neural target book (band) and predictions |
 | `reports\user_actions\`, `reports\user_holdings\` | the previous standing plan (continuity and recovery) |
 | `checkpoints\` | not needed: the daily retrain trains from scratch |
 
 **Holdings source of truth.**
-- `AI-Quant\my_holdings.csv` in the research clone is **non-authoritative**. It is a stale copy kept only for reference.
-- There is no research → production write path. All code resolves `my_holdings.csv` relative to its own worktree root, so research code run in the research clone can only read or write the research clone's copy.
-- Research that needs holdings must take a read-only snapshot of the production file, never a link that writes back.
-- Do not point research tools at `AI-Quant-prod`.
+- There is one holdings file, in the canonical root. All code resolves `my_holdings.csv` relative to its own root, so nothing can reach across worktrees to write it.
+- **Accounting and reporting must never modify it.** The acceptance check hashes it before the run and requires a byte-identical hash afterwards. That invariant is "accounting must not mutate holdings" — *not* "holdings must match a frozen baseline hash".
+- **Holdings changes do NOT require rewriting `PRODUCTION_BASELINE_V2`.** That baseline is a frozen historical record. When holdings change, rebuild only the holdings-dependent outputs; never rerun training, and never alter predictions, checkpoints, scores, decision-book selection, target weights or accounting history.
+- Research that needs holdings must take a read-only snapshot, never a link that writes back.
 
 The initial state migration is recorded in `reports\operations\PROD_RUNTIME_MIGRATION_MANIFEST.json`: source, destination, SHA-256 and reason for each file. Copied history is continuity input only. Freshness is enforced by:
 - the step-start markers and dated-artifact gates for retrain, inference and book;
 - the next-session plan's book-date checks (a book older than the newest cache date publishes no plan; an existing plan for the same book date is not regenerated).
 
-**Intraday tasks (migrated 2026-09-25).** `AIQuant-IntradayCollector` (Mon–Fri 08:54) and `AIQuant-IntradayPostClose` (Mon–Fri 13:40) run from `AI-Quant-prod`. Their universe is the production decision book, and they read/write `AI-Quant-prod\research\intraday_cache\intraday.sqlite`, migrated with the SQLite backup API and verified (see `reports\operations\INTRADAY_DB_MIGRATION.json`). `morning_execution_plan.bat` therefore needs no `--db` override when run from prod. The research clone's intraday DB is a retained fallback: never let both worktrees write a SQLite DB concurrently, and run the morning plan only from prod.
+**Intraday tasks.** `AIQuant-IntradayCollector` (Mon–Fri 08:54) and `AIQuant-IntradayPostClose` (Mon–Fri 13:40) run from the canonical root; both scheduled-task targets were re-pointed and verified on 2026-10-02. Their universe is the production decision book, and they read/write `research\intraday_cache\intraday.sqlite` (migrated 2026-09-25 with the SQLite backup API and verified — see `reports\operations\INTRADAY_DB_MIGRATION.json`). `morning_execution_plan.bat` therefore needs no `--db` override. Never let two processes write that SQLite DB concurrently.
 
 ## Data integrity statuses (integrity gate, step 1)
 
@@ -56,7 +60,7 @@ Under DEGRADED, portfolio construction keeps its size. The book size, band10 poo
 
 ## Commands
 
-All commands run from the production worktree, using the venv python:
+All commands run from the canonical root, using the venv python:
 `.venv\Scripts\python.exe` (never system python; torch nightly + AMP live
 in the venv).
 
@@ -305,3 +309,9 @@ crash-safe — state files rewritten after every unit of work).
    idempotent); dedupe on read handles duplicate dates.
 5. Nothing in daily ops writes to git — recovery never needs git surgery
    beyond checking `git status` is clean of surprises.
+6. **Environment destroyed / `.venv` missing or empty:** rebuild from
+   `requirements-lock.txt` plus the archived torch nightly wheel in
+   `C:\Users\wilso\source\AI-Quant-env-archive-20261002\`, following
+   `docs\operations\ENVIRONMENT_RECOVERY_20261002.md` §10. Do not substitute a
+   newer torch — the pinned nightly is what produced the frozen artifacts.
+   Verify with the full test suite before resuming daily ops.

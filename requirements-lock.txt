@@ -1,0 +1,56 @@
+# AI-Quant production environment lock -- captured 2026-10-02
+#
+# This file records the EXACT environment that produced the frozen production
+# artifacts (checkpoints asof 2026-10-01, PRODUCTION_BASELINE_V2, the paper
+# accounting series). It was reconstructed after the .venv loss of 2026-10-02
+# and verified bit-exact against preserved production predictions.
+#
+# requirements.txt is NOT a production lock: it lists only numpy, pandas, tqdm,
+# twstock -- unpinned, and it does not mention torch or CUDA at all. Use THIS
+# file to rebuild. See docs/operations/ENVIRONMENT_RECOVERY_20261002.md.
+#
+# Interpreter (not expressible as a requirement -- must be matched by hand):
+#   CPython 3.12.3 (tags/v3.12.3:f6650f9, Apr  9 2024, 14:05:25) [MSC v.1938 64 bit (AMD64)]
+#   base interpreter: C:\Users\wilso\AppData\Local\Programs\Python\Python312\python.exe
+#
+# torch is a DATED NIGHTLY and is NOT installable from PyPI. It is pinned here
+# by wheel filename + sha256, not by version specifier. Durable copies:
+#   C:\Users\wilso\source\AI-Quant-env-archive-20261002\
+#     torch-2.13.0.dev20260522+cu132-cp312-cp312-win_amd64.whl
+#     sha256 d65e9d69d7931e1ecf33c9dfb16c38e3a7f2b54818d94bd97cc5be389ea39f20
+#   (second copy: the pip http cache, which is prunable and must not be relied on)
+# Install it FIRST, from the archived wheel, then the pins below:
+#   .venv\Scripts\python.exe -m pip install "<archive>\torch-2.13.0.dev20260522+cu132-cp312-cp312-win_amd64.whl"
+#   .venv\Scripts\python.exe -m pip install -r requirements-lock.txt
+#
+# torch==2.13.0.dev20260522+cu132   # bundled CUDA 13.2; see note above
+
+# ---- direct production dependencies ----
+numpy==2.4.4
+pandas==3.0.3
+tqdm==4.70.1
+twstock==1.5.1
+
+# ---- transitive, pinned to the recovered state ----
+certifi==2026.7.22
+charset-normalizer==3.5.2
+colorama==0.4.6
+filelock==4.0.9
+fsspec==2026.9.0
+idna==3.20
+Jinja2==3.1.6
+lxml==6.1.3
+MarkupSafe==3.0.3
+mpmath==1.3.0
+networkx==3.7
+python-dateutil==2.9.0.post0
+requests==2.34.2
+six==1.17.0
+sympy==1.14.0
+typing_extensions==4.16.0
+tzdata==2026.4
+urllib3==2.8.0
+
+# ---- build tooling present in the recovered env (not a runtime dep) ----
+# pip==24.0
+# setuptools==81.0.0

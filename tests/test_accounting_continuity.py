@@ -584,11 +584,14 @@ class TestModelAccessGuard(unittest.TestCase):
               "accounting_market_coverage_v1", "accounting_sidecar_build")
 
     def _roots(self):
-        roots = [REPO]
-        prod = r"C:\Users\wilso\source\code\AI-Quant-prod"
-        if os.path.isdir(prod):
-            roots.append(prod)
-        return roots
+        """Roots to scan, resolved from this file's location.
+
+        The workspace was consolidated on 2026-10-02, so there is exactly one
+        root and it is the production one. A second hardcoded `-prod` path used
+        to be appended when it existed; that path is gone, and hardcoding it
+        again would only re-create a reference that quietly stops matching.
+        """
+        return [REPO]
 
     def test_20_model_and_inference_modules_do_not_reference_accounting_data(self):
         checked = 0
