@@ -602,7 +602,7 @@ def _sell_block(r):
     return lines
 
 
-def write_report(plan, meta, out_dir=OUT_DIR):
+def write_report(plan, meta, out_dir=OUT_DIR, fetch_pcf=False):
     import simplified_reports as sr
     os.makedirs(out_dir, exist_ok=True)
     date = meta["signal_date"]
@@ -819,7 +819,8 @@ def write_report(plan, meta, out_dir=OUT_DIR):
         udf, umeta = ur.build_ranking(
             meta.get("root", ROOT),
             holdings_path=meta.get("holdings_path"),
-            asof=meta["signal_date"], out_dir=out_dir)
+            asof=meta["signal_date"], out_dir=out_dir,
+            fetch_pcf=fetch_pcf)
         universe_top = ur.top_nonportfolio(udf)
         universe_ranks = {s: int(k) for s, k in zip(
             udf["symbol"], udf["universe_rank"]) if pd.notna(k)}
@@ -893,7 +894,8 @@ def _nightly_status(out_dir, status, lines):
 
 
 def nightly(root, holdings_path, out_dir=OUT_DIR,
-            eod_refresh_status="UNKNOWN", allow_recovery=False):
+            eod_refresh_status="UNKNOWN", allow_recovery=False,
+            fetch_pcf=False):
     """daily_ops step 9: generate a NEW actionable plan only for a
     genuinely new, complete EOD session. Never overwrites the latest
     actionable plan with a stale or partial regeneration. Exit 0 covers
@@ -1027,7 +1029,7 @@ def nightly(root, holdings_path, out_dir=OUT_DIR,
     except hold.HoldingsError as e:
         print(f"[9/9] HOLDINGS VALIDATION ERROR: {e}")
         return 2
-    csv_p, md_p = write_report(plan, meta, out_dir)
+    csv_p, md_p = write_report(plan, meta, out_dir, fetch_pcf=fetch_pcf)
     counts = plan["user_action"].value_counts()
     status = ("RECOVERY_PLAN_GENERATED" if recovery
               else "FRESH_PLAN_GENERATED")
@@ -1086,13 +1088,14 @@ def main(argv=None):
     if a.nightly:
         return nightly(ROOT, hp, a.out_dir,
                        eod_refresh_status=a.eod_refresh_status,
-                       allow_recovery=a.allow_current_book_recovery)
+                       allow_recovery=a.allow_current_book_recovery,
+                       fetch_pcf=True)
     try:
         plan, meta = build_plan(ROOT, hp, a.date)
     except hold.HoldingsError as e:
         print(f"HOLDINGS VALIDATION ERROR: {e}")
         return 2
-    csv_p, md_p = write_report(plan, meta, a.out_dir)
+    csv_p, md_p = write_report(plan, meta, a.out_dir, fetch_pcf=True)
     ua = plan["user_action"].value_counts().to_dict()
     print(f"[plan {meta['signal_date']} -> "
           f"{meta['intended_execution_date']}] "

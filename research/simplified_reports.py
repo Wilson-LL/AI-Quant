@@ -136,7 +136,8 @@ def _attention_reason(r):
 
 # ------------------------------------------------------------ LIVE
 
-def live_summary_md(live, meta):
+def live_summary_md(live, meta, lookthrough_notes=None):
+    lookthrough_notes = lookthrough_notes or {}
     status_zh = {"FRESH": "正常", "MIXED": "部分延遲",
                  "DEGRADED": "部分延遲"}
     data_state = status_zh.get(meta.get("market_data", ""), "不可用")
@@ -210,7 +211,11 @@ def live_summary_md(live, meta):
     if attention:
         md += ["", "## 注意", ""]
         for r in attention:
-            md.append(f"- {r['symbol']}：{_attention_reason(r)}")
+            line = f"- {r['symbol']}：{_attention_reason(r)}"
+            note = lookthrough_notes.get(str(r["symbol"]))
+            if r["user_action"] == "NO_MODEL_OPINION" and note:
+                line += f"；{note}"
+            md.append(line)
 
     rc = meta.get("ranking_context") or []
     if rc:
@@ -392,7 +397,8 @@ def _universe_teaser(universe_top):
 
 
 def night_summary_md(plan, meta, universe_top=None, universe_ranks=None,
-                     holdings_symbols=None):
+                     holdings_symbols=None, lookthrough_notes=None):
+    lookthrough_notes = lookthrough_notes or {}
     md = [f"# AI-Quant 明日操作參考 — {meta['intended_execution_date']}",
           "",
           "> 僅供價格與操作參考，不保證成交；系統不會自動下單。"]
@@ -439,7 +445,9 @@ def night_summary_md(plan, meta, universe_top=None, universe_ranks=None,
 
     attention = []
     for _, r in plan[plan["user_action"] == "NO_MODEL_OPINION"].iterrows():
-        attention.append(f"- {r['symbol']}：模型未涵蓋")
+        note = lookthrough_notes.get(str(r["symbol"]))
+        attention.append(f"- {r['symbol']}：模型未涵蓋"
+                         + (f"；{note}" if note else ""))
     if attention:
         md += ["", "## 注意", ""] + attention
 
@@ -461,6 +469,24 @@ def history_dir(out_dir, date):
     return p
 
 
+def lookthrough_notes(out_dir, signal_date):
+    """{symbol: ETF look-through note} from the ranking layer's
+    latest_universe_ranking.csv - only when it is for the SAME signal date,
+    so a stale note is never shown. Missing/unreadable -> {}."""
+    p = os.path.join(out_dir, "latest_universe_ranking.csv")
+    if not signal_date or not os.path.isfile(p):
+        return {}
+    try:
+        df = pd.read_csv(p, dtype=str, keep_default_na=False)
+    except Exception:  # noqa: BLE001 - presentation must not fail
+        return {}
+    if "lookthrough_note" not in df.columns:
+        return {}
+    df = df[(df["signal_date"] == str(signal_date))
+            & (df["lookthrough_note"] != "")]
+    return dict(zip(df["symbol"], df["lookthrough_note"]))
+
+
 def _write(out_dir, dated_name, latest_name, text):
     os.makedirs(out_dir, exist_ok=True)
     p = os.path.join(history_dir(out_dir, dated_name[:10]), dated_name)
@@ -477,11 +503,15 @@ def write_night_summary(plan, meta, out_dir, universe_top=None,
                   "latest_next_session_summary.md",
                   night_summary_md(plan, meta, universe_top=universe_top,
                                    universe_ranks=universe_ranks,
-                                   holdings_symbols=holdings_symbols))
+                                   holdings_symbols=holdings_symbols,
+                                   lookthrough_notes=lookthrough_notes(
+                                       out_dir, meta["signal_date"])))
 
 
 def write_live_summary(live, meta, out_dir):
     return _write(out_dir,
                   f"{meta['session_date']}_live_execution_summary.md",
                   "latest_live_execution_summary.md",
-                  live_summary_md(live, meta))
+                  live_summary_md(live, meta,
+                                  lookthrough_notes=lookthrough_notes(
+                                      out_dir, meta.get("signal_date"))))

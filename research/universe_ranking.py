@@ -38,8 +38,15 @@ import pandas as pd
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "research"))
 
+import etf_lookthrough as etl  # noqa: E402
 import holdings as hold  # noqa: E402
 from data import SECTOR_MAP  # noqa: E402
+
+# descriptive ETF look-through columns (filled only for held ETFs)
+LOOKTHROUGH_COLS = ("lookthrough_status", "lookthrough_weight_date",
+                    "lookthrough_score", "lookthrough_rank_pct",
+                    "lookthrough_covered_pct", "lookthrough_in_book_pct",
+                    "lookthrough_note")
 
 STRATEGY = "blend50_band10"
 OUT_DIR = os.path.join(ROOT, "reports", "user_actions")
@@ -168,10 +175,12 @@ def _user_action_row(side, pos, book_row, in_uni, rank_pct, gl, gross):
 
 
 def build_ranking(root=ROOT, holdings_path=None, asof=None, out_dir=None,
-                  configured=None):
+                  configured=None, fetch_pcf=False):
     """Build + write the full-universe ranking. Returns (df, meta).
     `configured` overrides the configured-universe list (tests only;
-    production always uses SECTOR_MAP)."""
+    production always uses SECTOR_MAP). `fetch_pcf` lets the ETF
+    look-through fetch the issuer's PCF over the network; without it only
+    the local PCF cache is used (tests stay offline)."""
     out_dir = out_dir or OUT_DIR
     pt = os.path.join(root, "reports", "paper_trading")
     if holdings_path is None:
@@ -336,6 +345,40 @@ def build_ranking(root=ROOT, holdings_path=None, asof=None, out_dir=None,
         na_position="last").drop(columns=["_severity"]).reset_index(
         drop=True)
 
+    # ETF look-through for HELD out-of-scope ETFs: descriptive context only.
+    # It never changes user_action, tier or reason - a held ETF stays
+    # NO_MODEL_OPINION - and a failure is recorded, never raised.
+    book_syms = {s for s, r in book_by_sym.items()
+                 if pd.notna(r["target_weight"])
+                 and float(r["target_weight"]) > 0}
+    lts = {}
+    for sym in sorted(held_syms):
+        if not outside_model_scope(sym):
+            continue
+        try:
+            lt = etl.lookthrough(sym, asof, uni, book_syms, root=root,
+                                 fetch=fetch_pcf)
+        except Exception as e:  # noqa: BLE001
+            lt = {"ticker": sym, "status": "ERROR",
+                  "detail": f"{type(e).__name__}: {e}"}
+        lts[sym] = lt
+    for col in LOOKTHROUGH_COLS:
+        df[col] = (pd.Series([""] * len(df), dtype=object)
+                   if col in ("lookthrough_status", "lookthrough_note",
+                              "lookthrough_weight_date")
+                   else np.nan)
+    for sym, lt in lts.items():
+        i = df["symbol"] == sym
+        df.loc[i, "lookthrough_status"] = lt.get("status", "")
+        df.loc[i, "lookthrough_note"] = etl.short_note(lt)
+        df.loc[i, "lookthrough_weight_date"] = lt.get("weight_date", "")
+        for col, key in (("lookthrough_score", "weighted_score"),
+                         ("lookthrough_rank_pct", "weighted_rank_pct"),
+                         ("lookthrough_covered_pct", "covered_pct"),
+                         ("lookthrough_in_book_pct", "in_book_pct")):
+            if key in lt:
+                df.loc[i, col] = lt[key]
+
     # invariants (also enforced by tests)
     ranked = df[pd.notna(df["universe_rank"])]
     assert ranked["symbol"].is_unique or \
@@ -363,6 +406,7 @@ def build_ranking(root=ROOT, holdings_path=None, asof=None, out_dir=None,
         "model_scored_coverage_ratio": (round(n / n_eligible, 4)
                                         if n_eligible else 0.0),
         "excluded": excluded,
+        "lookthrough": lts,
     }
     csv_p, md_p = write_reports(df, meta, out_dir)
     meta["csv"], meta["md"] = csv_p, md_p
@@ -415,6 +459,8 @@ def ranking_md(df, meta):
                 f"| {ZH_STRENGTH[r['signal_strength']]} "
                 f"| {ZH_AGREE[r['model_agreement']]} "
                 f"| {r['user_action']} | {r['priority_reason']} |")
+
+    md += lookthrough_md(meta.get("lookthrough") or {})
 
     entry = df[(~df["is_actual_holding"])
                & df["user_action"].isin(ENTRY_ACTIONS)]
@@ -470,6 +516,46 @@ def ranking_md(df, meta):
     return "\n".join(md)
 
 
+LT_STATUS_ZH = {
+    "NO_PCF": "無法取得發行商每日持股清單（PCF），不提供透視",
+    "STALE_WEIGHTS": "持股權重資料過舊（超過 31 天），不提供透視",
+    "LOW_COVERAGE": "模型涵蓋的成分股權重不足 80%，不提供透視",
+    "ERROR": "透視計算失敗，不提供透視",
+}
+
+
+def lookthrough_md(lts):
+    """`## ETF 成分股透視` for held out-of-scope ETFs (descriptive only)."""
+    if not lts:
+        return []
+    md = ["", "## ETF 成分股透視(參考，非模型對 ETF 的預測，非買賣訊號)", "",
+          "以發行商每日公告的成分股權重，加權本日模型對各成分股的分數與排名。"
+          "ETF 本身仍在模型範圍外，建議動作維持「無模型意見」。"]
+    for sym, lt in sorted(lts.items()):
+        st = lt.get("status")
+        if st != "OK":
+            md += ["", f"### {sym}", "", f"- {LT_STATUS_ZH.get(st, st)}"]
+            continue
+        n = lt["universe_size"]
+        md += ["", f"### {sym} — 權重日 {lt['weight_date']}(元大投信 PCF)", "",
+               f"- 模型涵蓋 {lt['n_covered']}/{lt['n_constituents']} 檔成分股，"
+               f"佔基金 {lt['covered_pct']:.1f}%(股票部位 "
+               f"{lt['stock_weight_pct']:.1f}%)",
+               f"- 成分股加權平均排名百分位 {lt['weighted_rank_pct']:.0%}"
+               f"(0% 最強、50% 為中間)；加權模型分數 "
+               f"{lt['weighted_score']:+.3f}(全體平均 0)",
+               f"- 目前投組內的成分股佔基金 {lt['in_book_pct']:.1f}%", "",
+               "| 成分股 | 佔基金 | 模型排名 | 投組 |", "|---|---:|---:|---|"]
+        for t in lt["top"]:
+            rk = f"#{t['rank']}/{n}" if t["rank"] is not None else "不在模型內"
+            md.append(f"| {t['symbol']} | {t['weight_pct']:.2f}% | {rk} "
+                      f"| {'投組內' if t['in_book'] else '—'} |")
+        if lt.get("uncovered"):
+            md += ["", "模型未涵蓋的成分股:" + "、".join(
+                f"{s} ({w:.2f}%)" for s, w in lt["uncovered"])]
+    return md
+
+
 def write_reports(df, meta, out_dir):
     import simplified_reports as sr
     os.makedirs(out_dir, exist_ok=True)
@@ -508,7 +594,8 @@ def main(argv=None):
     ap.add_argument("--asof", default=None)
     ap.add_argument("--holdings", default=None)
     a = ap.parse_args(argv)
-    df, meta = build_ranking(ROOT, holdings_path=a.holdings, asof=a.asof)
+    df, meta = build_ranking(ROOT, holdings_path=a.holdings, asof=a.asof,
+                             fetch_pcf=True)
     print(f"universe ranking {meta['signal_date']}: "
           f"{meta['scored_count']}/{meta['model_eligible_count']} "
           f"model-eligible scored "
