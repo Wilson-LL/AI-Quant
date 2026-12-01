@@ -295,5 +295,55 @@ class TestSupervisor(unittest.TestCase):
             s.close()
 
 
+class TestBookUniverseIncludesHoldings(unittest.TestCase):
+    """A held name that leaves the book is the one the plan says to SELL; it
+    must still get live quotes, or the sell reference is never available."""
+
+    BOOK = ("symbol,target_weight\n2317,0.5\n2454,0.5\n")
+
+    def setUp(self):
+        import collect_realtime_quotes as C
+        self.C = C
+        self.root = tempfile.mkdtemp(prefix="coll_universe_")
+        d = os.path.join(self.root, "reports", "paper_trading")
+        os.makedirs(d)
+        # an older book must be ignored: only the newest one is the book
+        with open(os.path.join(
+                d, "2026-11-27_blend50_band10_decision_book.csv"), "w") as f:
+            f.write("symbol,target_weight\n9999,1.0\n")
+        with open(os.path.join(
+                d, "2026-11-30_blend50_band10_decision_book.csv"), "w") as f:
+            f.write(self.BOOK)
+
+    def tearDown(self):
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def _holdings(self, text):
+        with open(os.path.join(self.root, "my_holdings.csv"), "w") as f:
+            f.write(text)
+
+    def test_held_names_outside_the_book_are_collected(self):
+        self._holdings("symbol,shares,avg_cost\n2330,10,100\n"
+                       "0050,20,50\n2317,10,200\n")
+        self.assertEqual(self.C.load_universe("book", root=self.root),
+                         ["0050", "2317", "2330", "2454"])
+
+    def test_no_holdings_file_is_the_book_alone(self):
+        self.assertEqual(self.C.load_universe("book", root=self.root),
+                         ["2317", "2454"])
+
+    def test_unreadable_holdings_never_stop_book_collection(self):
+        self._holdings("ticker,qty\n2330,50\n")    # missing required columns
+        self.assertEqual(self.C.load_universe("book", root=self.root),
+                         ["2317", "2454"])
+
+    def test_holdings_are_only_read(self):
+        text = "symbol,shares,avg_cost\n2330,10,100\n"
+        self._holdings(text)
+        self.C.load_universe("book", root=self.root)
+        with open(os.path.join(self.root, "my_holdings.csv")) as f:
+            self.assertEqual(f.read(), text)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

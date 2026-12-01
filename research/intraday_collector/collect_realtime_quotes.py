@@ -86,17 +86,41 @@ def connect(db_path):
     return con
 
 
-def load_universe(mode):
+def held_symbols(root=ROOT):
+    """Symbols in the user's my_holdings.csv, read-only.
+
+    A held name that has dropped out of the decision book is exactly the one
+    the plan tells the user to SELL, so it needs live quotes more than any
+    other. Unreadable holdings degrade to an empty set with a warning: the
+    collector must keep collecting the book rather than die."""
+    path = os.path.join(root, "my_holdings.csv")
+    if not os.path.isfile(path):
+        return set()
+    try:
+        from holdings import load_lots
+        lots, _ = load_lots(path)
+    except Exception as e:  # noqa: BLE001
+        print(f"[collector] WARNING: holdings unreadable ({type(e).__name__}: "
+              f"{e}) - collecting the decision book only")
+        return set()
+    return set(lots["symbol"])
+
+
+def load_universe(mode, root=ROOT):
     import glob
     import pandas as pd
     if mode == "book":
         books = sorted(glob.glob(os.path.join(
-            ROOT, "reports", "paper_trading",
+            root, "reports", "paper_trading",
             "*_blend50_band10_decision_book.csv")))
         if not books:
             sys.exit("no decision book found for --universe book")
-        return sorted(set(pd.read_csv(books[-1], dtype={"symbol": str})
-                          ["symbol"]))
+        book = set(pd.read_csv(books[-1], dtype={"symbol": str})["symbol"])
+        extra = held_symbols(root) - book
+        if extra:
+            print(f"[collector] +{len(extra)} held symbol(s) outside the "
+                  f"book: {', '.join(sorted(extra))}")
+        return sorted(book | extra)
     from data import SECTOR_MAP
     return sorted(s for s in SECTOR_MAP if SECTOR_MAP[s] != "etf")
 
