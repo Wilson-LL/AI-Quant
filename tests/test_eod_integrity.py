@@ -613,7 +613,7 @@ class TestHeldSymbolGateRegression(unittest.TestCase):
 
     def test_g5_B_invalid_in_holdings_and_book_blocks(self):
         write_cache(self.cache, "2883", self.hole, 7)
-        self.holdings(["2883", "0050"])
+        self.holdings(["2883", "0056"])
         self.standing_book(["2883", "2330"])
         ok, msg = self.G.check(self.root, "integrity")
         self.assertFalse(ok)
@@ -621,21 +621,21 @@ class TestHeldSymbolGateRegression(unittest.TestCase):
         self.assertIn("2883", msg)
 
     def test_g6_C_real_holding_not_in_book_blocks(self):
-        """2330: real holding, in the model universe, NOT in the previous book.
-        (0050 / 6669 are real holdings outside the model universe -- ETF /
+        """In this fixture 2330 is held, in the model universe, and NOT in the
+        previous book. (0056 / 9998 are fixture holdings outside the model universe -- ETF /
         unconfigured -- so they have no model input window to invalidate; they
         stay NO_MODEL_OPINION under holdings completeness.)"""
         write_cache(self.cache, "2330", self.hole, 7)
-        self.holdings(["2330", "2883", "0050", "6669"])
+        self.holdings(["2330", "2883", "0056", "9998"])
         self.standing_book(["2883", "3443"])              # 2330 not in the model book
         ok, msg = self.G.check(self.root, "integrity")
         self.assertFalse(ok)
         self.assertIn("2330", msg)
 
     def test_g7_held_symbols_is_real_holdings_only(self):
-        self.holdings(["0050"])
+        self.holdings(["0056"])
         self.standing_book(["3443"])
-        self.assertEqual(E.held_symbols(self.root)[0], {"0050"})
+        self.assertEqual(E.held_symbols(self.root)[0], {"0056"})
         self.assertEqual(E.previous_book_symbols(self.root)[0], {"3443"})
 
     def test_g4_F_two_nonheld_invalid_below_99pct_blocks(self):

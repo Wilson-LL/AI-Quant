@@ -65,12 +65,12 @@ class TestOverlay(unittest.TestCase):
         cls.holdings = os.path.join(r, "my_holdings.csv")
         _write(cls.holdings,
                "symbol,shares,avg_cost,current_price,current_value,account,notes\n"
-               "2330,100,450,,,CTBC,\n"          # 50,000 (63%) not selected
-               "1303,100,90,,,CTBC,\n"           # 10,000 (12.7%) ~ target 12%
-               "2887,100,38,,,CTBC,\n"           # 4,000  (5.1%)  BUY
+               "2330,100,450,,,EXAMPLE_BROKER,\n"          # 50,000 (63%) not selected
+               "1303,100,90,,,EXAMPLE_BROKER,\n"           # 10,000 (12.7%) ~ target 12%
+               "2887,100,38,,,EXAMPLE_BROKER,\n"           # 4,000  (5.1%)  BUY
                "0050,100,,,,long_term,etf\n"     # 5,000  not in universe
                "9910,50,55,,10000,short,\n"      # 10,000 not in data_cache
-               "2412,100,,,,CTBC,no price\n")    # value unknown
+               "2412,100,,,,EXAMPLE_BROKER,no price\n")    # value unknown
 
     @classmethod
     def tearDownClass(cls):
@@ -212,8 +212,8 @@ class TestStageA(unittest.TestCase):
         ov = self._run_file(
             "symbol,side,shares,avg_cost,current_price,current_value,"
             "account,notes\n"
-            "2330,LONG,100,450,,,CTBC,\n"
-            "2887,SHORT,100,38,,,CTBC,short test\n").set_index("symbol")
+            "2330,LONG,100,450,,,EXAMPLE_BROKER,\n"
+            "2887,SHORT,100,38,,,EXAMPLE_BROKER,short test\n").set_index("symbol")
         self.assertEqual(ov.loc["2887", "position_side"], "SHORT")
         self.assertEqual(ov.loc["2887", "classification"],
                          "ACTUAL_SHORT_POSITION")

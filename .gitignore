@@ -64,3 +64,6 @@ reports/continuous_research/v15_intraday_collector/logs/
 
 # Issuer ETF PCF snapshots for the look-through report (regenerable)
 research/etf_pcf_cache/
+
+# PRIVATE: archived copies of the real my_holdings.csv (never commit)
+reports/operations/holdings_provenance/

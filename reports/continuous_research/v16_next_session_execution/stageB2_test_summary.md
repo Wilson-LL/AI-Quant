@@ -81,7 +81,8 @@ unstaged.
 ## Real-holdings smoke (Task 31)
 
 Same action profile as B1 (22 OPEN_LONG_EXISTING_TARGET, 10 WATCH_LONG,
-1 REDUCE_LONG on the held 2330, 1 NO_MODEL_OPINION on 0050 — preserved,
+1 REDUCE_LONG on a held name, 1 NO_MODEL_OPINION on a held name
+outside the model universe — preserved,
 no fabricated bands), now with auction-reference/legal-range/expected-
 distribution/reach content on every actionable row (100 B2 content
 lines in the generated md) plus the per-symbol reach-curve CSV. All

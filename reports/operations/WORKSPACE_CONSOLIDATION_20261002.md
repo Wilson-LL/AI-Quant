@@ -24,7 +24,7 @@ SHA256 8eb3bc30f9b4aad0ce247851479b627dbd259c8ad625588621dbcb851a4ec876
 Position table omitted from the committed record: share counts and costs
 are private. The canonical file is identified by the SHA-256 above.
 
-9 positions. 2308 and 2454 exited; 2357 halved.
+9 positions. Which names changed is omitted from the committed record.
 
 ## 2. Superseded holdings, archived not merged
 
@@ -106,7 +106,8 @@ labelled RECOVERY, because nothing new arrived from the market — only holdings
 changed.
 
 `eod_integrity`'s hard-block outcome is **identical** under both holdings files:
-2207 is the only integrity failure on 2026-10-01 and is held in neither, so
+2207 is the only integrity failure on 2026-10-01 and the hard-block set is the
+same under both files, so
 `data_integrity.csv`, the decision book, scores and weights are untouched by
 the holdings change. Verified rather than assumed.
 
@@ -131,18 +132,11 @@ PAPER_LEDGER.csv                             6d687eede8da55f8
 
 In the user action plan, `model_rank`, `model_score`, `model_target_weight` and
 `model_action` are identical on **all 33 common rows**. Only position-aware
-actions moved:
-
-| symbol | before | after | why |
-|---|---|---|---|
-| 2308 | `HOLD_LONG` | `WATCH_LONG` | no longer held |
-| 2454 | `REDUCE_LONG` | `OPEN_LONG_EXISTING_TARGET` | no longer held; model still wants it |
-| 2357 | `REDUCE_LONG` | `HOLD_LONG` | reduced position now within target instead of over |
-| 2883 | `HOLD_LONG` | `REDUCE_LONG` | share count unchanged; **portfolio weight** rose because total value fell |
-| 6446 | `ADD_LONG` | `HOLD_LONG` | same reason |
-
-The last two are the overlay being portfolio-relative: removing 2308/2454 and
-halving 2357 changes every position's weight share. Correct behaviour, worth
+actions moved: five rows changed their user action because the holdings
+changed (per-symbol detail is omitted from the committed record). Two of
+them kept the same share count and moved only because **portfolio weight**
+shifted: the overlay is portfolio-relative, so closing or reducing positions
+changes every position's weight share. Correct behaviour, worth
 naming so it is not mistaken for drift.
 
 ## 7. Pre-migration worktree map

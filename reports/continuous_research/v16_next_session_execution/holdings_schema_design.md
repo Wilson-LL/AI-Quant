@@ -9,9 +9,9 @@ reference schema.
 
 ```csv
 symbol,side,shares,avg_cost,current_price,current_value,account,notes
-2330,LONG,100,500.00,,,CTBC,core semi position
-0050,LONG,100,50.00,,,CTBC,ETF
-2376,SHORT,1000,350.00,,,CTBC,short position
+2330,LONG,100,500.00,,,EXAMPLE_BROKER,core semi position
+0050,LONG,100,50.00,,,EXAMPLE_BROKER,ETF
+2376,SHORT,1000,350.00,,,EXAMPLE_BROKER,short position
 ```
 
 - `side` = LONG | SHORT (case-insensitive on read, normalized upper).

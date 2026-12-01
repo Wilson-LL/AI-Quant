@@ -190,7 +190,7 @@ def build_plan(root, holdings_path, date=None, use_panel=True,
         warnings = w1 + w2
 
     # cache frames (root-relative, read-only, date-deduped) for the whole
-    # universe (calibration) + held symbols outside it (e.g. 0050)
+    # universe (calibration) + held symbols outside it (e.g. an ETF)
     frames = {}
     for sym in sorted(universe | set(positions["symbol"])):
         p = os.path.join(root, "research", "data_cache", f"{sym}.csv")

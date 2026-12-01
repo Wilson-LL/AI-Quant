@@ -54,9 +54,9 @@ assertion that forbids them. No reachable code path emits them.
 `python research/user_next_session_plan.py` against the actual
 gitignored my_holdings.csv (legacy schema, unmodified): 34 rows on the
 2026-08-17 book (fresh, stale=false), actions = 22
-OPEN_LONG_EXISTING_TARGET + 10 WATCH_LONG + 1 REDUCE_LONG (held 2330,
+OPEN_LONG_EXISTING_TARGET + 10 WATCH_LONG + 1 REDUCE_LONG (a held name,
 covered-not-selected, top-half rank soft-reduce) + 1 NO_MODEL_OPINION
-(0050 — no fabricated action). Outputs written only under gitignored
+(a held name outside the model universe — no fabricated action). Outputs written only under gitignored
 reports/user_actions/.
 
 ## OOS validation run

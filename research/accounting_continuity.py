@@ -52,7 +52,7 @@ Same distinction for mark_close_raw vs mark_close_continuity.
 
 ABSENCE OF A REGISTRY EVENT IS NOT EVIDENCE OF NO EVENT. 0050's 2025-06-18 ETF
 unit split (raw close 188.65 -> 47.57, ratio 0.2522) is absent from the
-authoritative TWSE registry and 0050 is a real held position. Treating registry
+authoritative TWSE registry, yet 0050 is in the reporting scope. Treating registry
 silence as a zero adjustment would have fabricated a -75% return. Two
 independent guards therefore exist: an explicit per-symbol coverage declaration,
 and a scan for raw discontinuities that no registry event reconciles.

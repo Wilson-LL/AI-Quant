@@ -550,7 +550,7 @@ class TestHoldingsAcceptanceSemantics(unittest.TestCase):
         # i.e. the user has traded since the baseline was taken
         _write(os.path.join(cls.r.path, "my_holdings.csv"),
                "symbol,shares,avg_cost,current_price,current_value,account,notes\n"
-               "1101,1000,30.0,,,CTBC,\n")
+               "1101,1000,30.0,,,EXAMPLE_BROKER,\n")
         _write(os.path.join(cls.r.path, "reports", "operations",
                             "PRODUCTION_BASELINE_V2.json"),
                json.dumps({"runtime_state_hashes":
@@ -584,7 +584,7 @@ class TestHoldingsAcceptanceSemantics(unittest.TestCase):
         before = _sha(hp)
         _write(hp,
                "symbol,shares,avg_cost,current_price,current_value,account,notes\n"
-               "1101,500,30.0,,,CTBC,\n2330,10,900.0,,,CTBC,\n")
+               "1101,500,30.0,,,EXAMPLE_BROKER,\n2330,10,900.0,,,EXAMPLE_BROKER,\n")
         self.assertNotEqual(_sha(hp), before, "the fixture did not change")
         try:
             c, _, _, _, _, hf = self._run()
@@ -594,7 +594,7 @@ class TestHoldingsAcceptanceSemantics(unittest.TestCase):
         finally:
             _write(hp,
                    "symbol,shares,avg_cost,current_price,current_value,account,notes\n"
-                   "1101,1000,30.0,,,CTBC,\n")
+                   "1101,1000,30.0,,,EXAMPLE_BROKER,\n")
 
     def test_3_acceptance_fails_if_the_run_itself_changes_holdings(self):
         """Requirement 3. The invariant must actually bite. Make the accounting
@@ -605,7 +605,7 @@ class TestHoldingsAcceptanceSemantics(unittest.TestCase):
         def sabotage(*a, **kw):
             out = real_write(*a, **kw)
             with open(hp, "a", encoding="utf-8") as f:
-                f.write("9999,1,1.0,,,CTBC,\n")     # accounting touches holdings
+                f.write("9999,1,1.0,,,EXAMPLE_BROKER,\n")     # accounting touches holdings
             return out
 
         PA.write = sabotage
@@ -621,7 +621,7 @@ class TestHoldingsAcceptanceSemantics(unittest.TestCase):
             PA.write = real_write
             _write(hp,
                    "symbol,shares,avg_cost,current_price,current_value,account,notes\n"
-                   "1101,1000,30.0,,,CTBC,\n")
+                   "1101,1000,30.0,,,EXAMPLE_BROKER,\n")
 
     def test_4_the_baseline_file_is_never_rewritten(self):
         """PRODUCTION_BASELINE_V2 stays a frozen historical record."""
